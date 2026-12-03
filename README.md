@@ -1,364 +1,73 @@
-# AST402 Mid-Term Project  
-## Stellar Hβ Line Analysis and Stellar Parameter Determination
+# Measuring a star's temperature from one hydrogen line
 
-## Overview
+This project estimates the temperature, surface gravity and metallicity of 18 Scorpii (HD 146233), a near-twin of the Sun. It compares the star's observed Hβ absorption line with 108 PHOENIX model atmospheres.
 
-This project performs a complete analysis of an observed stellar spectrum around the Hβ absorption line (4861.33 Å). The workflow includes:
+![Observed spectrum and best model before and after the correction. Before, the lines are offset by about 1.5 angstroms. After, they line up.](plots/report_figures/wavelength_frame_correction.png)
 
-1. Observed spectrum acquisition and preparation
-2. Radial velocity correction
-3. Continuum normalization
-4. Hβ line profile extraction
-5. Sérsic profile fitting
-6. PHOENIX stellar atmosphere model grid preparation
-7. Synthetic Hβ profile comparison
-8. χ²-based stellar parameter determination
-9. Uncertainty estimation
-10. Physical interpretation and critical discussion
+## Result
 
-The analysis was performed using Python, Astropy, NumPy, SciPy, Pandas, and Matplotlib.
+| | Teff | log g | [Fe/H] |
+|---|---:|---:|---:|
+| First analysis (notebook 05) | 7000 K | 5.0 | -0.5 |
+| **Corrected (notebook 07)** | **6000 K** | 5.0 (not constrained) | **0.0** |
+| Literature | 5823 K | 4.44 | +0.04 |
 
----
+The first analysis was 1177 K too hot. The main cause was a mismatch between the two sets of wavelengths:
 
-# Project Structure
+- The observed spectrum uses air wavelengths. The models use vacuum wavelengths, which are 1.36 Å longer at Hβ.
+- The observed spectrum was still in the telescope's frame, so it needed correcting for the Earth's motion (23.0 km/s) as well as the star's.
 
-```
-AST402_MidTerm_Project/
+Correcting both, and matching the models to the instrument's resolution and normalisation, lowers χ² by a factor of 10.8. The temperature is now within one grid step (250 K) of the literature value.
 
-│
-├── notebooks/
-│   │
-│   ├── 01.setup-environment.ipynb
-│   ├── 02.observed-spectrum-acquisition.ipynb
-│   ├── 04.Hβ_line_profile_fitting.ipynb
-│   ├── 04.phoenix-grid-final.ipynb
-│   ├── 05.stellar-parameter-determination.ipynb
-│   └── 06.physical-interpretation-discussion.ipynb
-│
-│
-├── data/
-│   │
-│   └── PHOENIX/
-│       │
-│       ├── raw/
-│       │       Original downloaded PHOENIX spectra
-│       │
-│       ├── processed/
-│       │       Processed/interpolated spectra
-│       │
-│       ├── final_grid/
-│       │       Final PHOENIX model grid used for fitting
-│       │
-│       ├── interpolated/
-│       │       Wavelength-matched synthetic spectra
-│       │
-│       ├── representative_subset/
-│       │       Five PHOENIX spectra nearest the best-fit solution
-│       │
-│       └── hbeta_sersic_results.csv
-│               Sérsic fitting results for synthetic Hβ profiles
-│
-│
-├── plots/
-│       Generated figures from the analysis
-│
-│
-├── scripts/
-│       Helper scripts for downloading and processing data
-│
-│
-├── requirements.txt
-│       Python package dependencies
-│
-└── README.md
-```
+Hβ barely constrains surface gravity in a star like this, so log g is not a measurement, and the radius and luminosity in notebook 06 should not be relied on. [Notebook 07](notebooks/07.wavelength-frame-correction.ipynb) covers the remaining uncertainties.
 
----
+## Run the corrected analysis
 
-# Software Requirements
-
-Python version:
-
-```
-Python 3.x
-```
-
-Required packages:
-
-- numpy
-- scipy
-- pandas
-- matplotlib
-- astropy
-- tqdm
-
-Install dependencies:
+The full repository is over 700 MB because it holds the PHOENIX spectra. Notebook 07 doesn't need them: it uses a 6 MB file with the Hβ region of all 108 models. These commands skip the large files:
 
 ```bash
-pip install -r requirements.txt
+git clone --filter=blob:none --no-checkout https://github.com/fardinabdullah/AST402_MidTerm_Project.git
+cd AST402_MidTerm_Project
+git sparse-checkout set --no-cone '/*' '!/data/PHOENIX/**/*.fits'
+git checkout main
+
+pip install numpy scipy pandas matplotlib astropy jupyter pytest
+pytest
+jupyter notebook notebooks/07.wavelength-frame-correction.ipynb
 ```
 
----
+The tests check the air conversion against known hydrogen lines, reproduce the original 7000 K result, and confirm the corrected one.
 
-# Execution Order
+## Notebooks
 
-The notebooks should be executed in the following order.
+| Notebook | What it does |
+|---|---|
+| `01.setup-environment` | Sets up the Python environment |
+| `02.observed-spectrum-acquisition` | Reads and normalises the ELODIE spectrum |
+| `03.phoenix-grid-final` | Downloads and prepares the PHOENIX models |
+| `04.Hβ_line_profile_fitting` | Fits Sérsic profiles and measures equivalent widths |
+| `05.stellar-parameter-determination` | Original χ² fit and comparison with the literature |
+| `06.physical-interpretation-discussion` | Radius, luminosity, H–R diagram and discussion |
+| `07.wavelength-frame-correction` | Finds the error in the original fit and corrects it |
 
----
+Notebooks 01 to 06 and the [report](reports/AST402_MidTerm_Report.pdf) are the original AST402 mid-term submission. Notebook 07, `scripts/` and `tests/` were added afterwards. To run notebooks 03 to 06, make a normal full clone and install `requirements.txt`.
 
-## 1. Environment Setup
+## Model grid
 
-Notebook:
+| Parameter | Range | Step |
+|---|---|---|
+| Teff | 5000 to 7000 K | 250 K |
+| log g | 3.5 to 5.0 | 0.5 |
+| [Fe/H] | -0.5 to +0.5 | 0.5 |
 
-```
-01.setup-environment.ipynb
-```
+That is 9 × 4 × 3 = 108 models. `scripts/build_hbeta_window.py` cuts the small Hβ file from the full grid.
 
-Purpose:
+## Data sources
 
-- Install required packages
-- Verify Python environment
-- Configure project directories
+- Observed spectrum: [ELODIE archive](http://atlas.obs-hp.fr/elodie/), Observatoire de Haute-Provence
+- Models: [PHOENIX-ACES library](https://phoenix.astro.physik.uni-goettingen.de/), Göttingen
+- Radial velocity: SIMBAD
 
----
+## License
 
-## 2. Observed Spectrum Acquisition
-
-Notebook:
-
-```
-02.observed-spectrum-acquisition.ipynb
-```
-
-Purpose:
-
-- Download observed stellar spectrum
-- Read FITS data
-- Extract wavelength and flux arrays
-- Inspect spectral coverage
-- Identify Hβ region
-
-Output:
-
-Prepared observed spectrum for further analysis.
-
----
-
-## 3. Hβ Line Profile Preparation and Sérsic Fitting
-
-Notebook:
-
-```
-04.Hβ_line_profile_fitting.ipynb
-```
-
-Purpose:
-
-- Apply radial velocity correction
-- Extract Hβ region (4820–4900 Å)
-- Perform continuum normalization
-- Estimate uncertainty array
-- Fit Sérsic line profile
-- Calculate equivalent width
-- Analyze residuals and reduced χ²
-
-Output:
-
-- Best-fit Sérsic parameters
-- Hβ equivalent width
-- Observed line profile plots
-
----
-
-## 4. PHOENIX Grid Preparation
-
-Notebook:
-
-```
-04.phoenix-grid-final.ipynb
-```
-
-Purpose:
-
-- Download PHOENIX-ACES model spectra
-- Construct stellar atmosphere grid
-- Load wavelength array
-- Convolve models to observed resolution
-- Normalize synthetic spectra
-
-PHOENIX grid parameters:
-
-```
-Teff:
-5000 K – 7000 K
-step = 500 K
-
-log(g):
-3.5 – 5.0 dex
-step = 0.5 dex
-
-[Fe/H]:
--0.5 – +0.5 dex
-step = 0.5 dex
-```
-
-Total grid size:
-
-```
-5 × 4 × 3 = 60 spectra
-```
-
----
-
-## 5. Stellar Parameter Determination
-
-Notebook:
-
-```
-05.stellar-parameter-determination.ipynb
-```
-
-Purpose:
-
-- Fit synthetic Hβ profiles
-- Compute χ² between observed and PHOENIX spectra
-- Determine best-fit:
-
-```
-Teff
-log(g)
-[Fe/H]
-```
-
-- Perform χ² interpolation
-- Estimate uncertainties
-- Compare with literature values
-
-Output:
-
-Final stellar atmospheric parameters.
-
----
-
-## 6. Physical Interpretation and Discussion
-
-Notebook:
-
-```
-06.physical-interpretation-discussion.ipynb
-```
-
-Purpose:
-
-- Estimate stellar radius
-- Estimate luminosity
-- Place star on H–R diagram
-- Discuss:
-
-  - LTE assumptions
-  - Alternative temperature diagnostics
-  - Limitations of Sérsic fitting
-
-Output:
-
-Physical interpretation figures and discussion material.
-
----
-
-# PHOENIX Data
-
-The PHOENIX-ACES model atmosphere spectra were obtained from:
-
-```
-https://phoenix.astro.physik.uni-goettingen.de/
-```
-
-The final fitting grid contains spectra covering:
-
-```
-Teff = 5000–7000 K
-logg = 3.5–5.0 dex
-[Fe/H] = -0.5–+0.5 dex
-```
-
-A representative subset of five spectra nearest to the best-fit solution is stored in:
-
-```
-data/PHOENIX/representative_subset/
-```
-
-These files allow reproduction of the final comparison without downloading the complete grid.
-
----
-
-# Reproducibility
-
-To reproduce the analysis:
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/fardinabdullah/AST402_MidTerm_Project.git
-```
-
-2. Create the Python environment:
-
-```bash
-python -m venv .venv
-```
-
-3. Activate environment:
-
-Windows:
-
-```bash
-.venv\Scripts\activate
-```
-
-Linux/macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-4. Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-5. Execute notebooks sequentially:
-
-```
-01 → 02 → 04(Hβ) → 04(PHOENIX) → 05 → 06
-```
-
----
-
-# Final Results Summary
-
-The analysis determines stellar atmospheric parameters from Hβ line fitting using PHOENIX stellar atmosphere models and χ² minimisation.
-
-Measured quantities include:
-
-- Effective temperature (Teff)
-- Surface gravity (log g)
-- Metallicity ([Fe/H])
-- Stellar radius
-- Stellar luminosity
-- Hβ equivalent width
-
-The final interpretation compares the derived stellar properties with theoretical expectations and literature values.
-
----
-
-# Academic Integrity
-
-All analysis code, figures, and written explanations were prepared specifically for this project.
-
-External resources used include:
-
-- PHOENIX-ACES stellar atmosphere models
-- SIMBAD astronomical database
-- Astropy documentation
-
+[MIT](LICENSE)
